@@ -1,0 +1,53 @@
+# .github/workflows/publish-health.yml
+# Pulls the encrypted Health Dashboard from Google Drive and publishes it to /health.
+# The daily Claude routine writes it to "My Drive/Health Auto Export/Publish/health-dashboard.html".
+name: Publish health dashboard
+
+on:
+  schedule:
+    - cron: "45 9 * * *"    # ~10:45 Brussels (winter) / 11:45 (summer)
+    - cron: "45 12 * * *"   # second pass in case the Mac/Drive sync was late
+  workflow_dispatch: {}     # "Run workflow" button for manual runs
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-health
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      DRIVE_FILE_ID: 1uopXcGxEJ1cniBbNtvCn5KjSiSaiNx5K
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download encrypted dashboard from Drive
+        run: |
+          curl -fsSL --retry 3 -o /tmp/dash.html \
+            "https://drive.usercontent.google.com/download?id=${DRIVE_FILE_ID}&export=download&confirm=t"
+          size=$(wc -c < /tmp/dash.html)
+          echo "downloaded $size bytes"
+          # Guard: never publish a Google error/login page or an unencrypted file.
+          if [ "$size" -lt 100000 ] || ! grep -q 'staticrypt' /tmp/dash.html; then
+            echo "::error::Download is not the encrypted dashboard (is the Drive file shared 'Anyone with the link'?)"
+            head -c 500 /tmp/dash.html
+            exit 1
+          fi
+
+      - name: Commit if changed
+        run: |
+          mkdir -p health
+          cp /tmp/dash.html health/index.html
+          git config user.name  "Health Dashboard Bot"
+          git config user.email "oury.stefan@gmail.com"
+          git add health/index.html
+          if git diff --cached --quiet; then
+            echo "no changes to publish"
+          else
+            git commit -m "Update health dashboard $(TZ=Europe/Brussels date +%Y-%m-%d)"
+            git push
+            echo "published: stefanoury.be/health"
+          fi
