@@ -6,7 +6,7 @@ name: Publish health dashboard
 on:
   schedule:
     - cron: "45 9 * * *"    # ~10:45 Brussels (winter) / 11:45 (summer)
-    - cron: "45 12 * * *"   # second pass in case the Mac/Drive sync was late
+    - cron: "30 13 * * *"   # second pass in case the Mac/Drive sync was late
   workflow_dispatch: {}     # "Run workflow" button for manual runs
 
 permissions:
